@@ -1,0 +1,93 @@
+
+import org.openqa.selenium.*;
+import org.openqa.selenium.chrome.ChromeDriver;
+import org.openqa.selenium.support.ui.ExpectedConditions;
+import org.openqa.selenium.support.ui.WebDriverWait;
+
+import java.io.File;
+import java.time.Duration;
+import java.util.Set;
+
+import static org.openqa.selenium.By.*;
+
+public class EbayCartTest {
+
+    public static void main(String[] args) {
+
+
+        WebDriver driver = new ChromeDriver();
+        driver.manage().window().maximize();
+        WebDriverWait wait = new WebDriverWait(driver, Duration.ofSeconds(10));
+
+        try {
+            // 1. Navigate to eBay
+            driver.get("https://www.ebay.com");
+            System.out.println("Opened eBay.com");
+
+            // 2. Accept cookies if the popup appears
+
+
+            // 3. Search for 'book'
+            WebElement searchBox = wait.until(ExpectedConditions.presenceOfElementLocated(
+                    cssSelector("input[type='text']")));
+            searchBox.clear();
+            searchBox.sendKeys("book");
+            searchBox.submit();  // Press Enter to search
+            System.out.println("Searched for 'book'");
+
+            // 4. Click on the first book in the search results
+            WebElement firstItem = wait.until(ExpectedConditions.visibilityOfElementLocated(
+                    xpath("(//ul[@class='srp-results srp-list clearfix']//a)[1]")));
+            firstItem.click();
+            System.out.println("Clicked on the first book");
+
+            // Handle new tab
+            String originalWindow = driver.getWindowHandle();
+            Set<String> allWindows = driver.getWindowHandles();
+
+            for (String window : allWindows) {
+                if (!window.equals(originalWindow)) {
+                    driver.switchTo().window(window);
+                    break;
+                }
+            }
+
+            // Step 5: Click 'Add to cart'
+            WebElement addToCartBtn = wait.until(
+                    ExpectedConditions.elementToBeClickable(By.id("atcBtn_btn_1"))
+            );
+
+            // 5. On the item page, click 'Add to cart'
+
+            addToCartBtn.click();
+            System.out.println("Clicked 'Add to cart'");
+
+            WebElement addToCartBtn2 = wait.until(ExpectedConditions.elementToBeClickable(
+                    xpath("//button[@class='confirm-dialog__confirm btn btn--primary']")));
+            addToCartBtn2.click();
+            System.out.println("Clicked 'Add to cart2'");
+            // 6. Verify the cart count shows "1"
+            WebElement addToCartBtn3 = wait.until(ExpectedConditions.elementToBeClickable(
+                    xpath("(//div[@class='ux-section cta']//a[@data-testid='ux-call-to-action'])[1]")));
+            addToCartBtn3.click();
+            System.out.println("Clicked 'Add to cart3'");
+            Thread.sleep(50000);
+            boolean cartCountUpdated = wait.until(ExpectedConditions.textToBePresentInElement(
+                    (WebElement) xpath("//a[@class='gh-flyout__target']//span[@class='gh-cart__icon']//span"), "1"));
+            if (cartCountUpdated) {
+                String cartCount = driver.findElement(xpath("//a[@class='gh-flyout__target']//span[@class='gh-cart__icon']//span")).getText();
+                System.out.println("Cart updated successfully. Items in cart: " + cartCount);
+            } else {
+                throw new AssertionError("Cart count did not become 1");
+            }
+
+        } catch (Exception e) {
+            System.err.println("Test failed: " + e.getMessage());
+            e.printStackTrace();
+        } finally {
+            // Close the browser
+            driver.quit();
+            System.out.println("Browser closed");
+        }
+    }
+}
