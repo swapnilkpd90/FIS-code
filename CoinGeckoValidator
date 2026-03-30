@@ -1,0 +1,111 @@
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+
+import static java.net.http.HttpClient.newHttpClient;
+
+public class CoinGeckoValidator {
+
+        private static final String API_URL = "https://api.coingecko.com/api/v3/coins/bitcoin";
+        private static final ObjectMapper objectMapper = new ObjectMapper();
+
+        public static void main(String[] args) {
+            boolean success = validateBitcoinEndpoint();
+            if (!success) {
+                System.exit(1);
+            }
+        }
+
+        private static boolean validateBitcoinEndpoint() {
+            HttpClient httpClient = newHttpClient();
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(API_URL))
+                    .timeout(Duration.ofSeconds(10))
+                    .header("Accept", "application/json")
+                    .GET()
+                    .build();
+
+            try {
+                HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+
+                if (response.statusCode() != 200) {
+                    System.err.println("HTTP error: " + response.statusCode());
+                    return false;
+                }
+
+                JsonNode root = objectMapper.readTree(response.body());
+
+                // 1. Verify there are 3 BPIs: USD, GBP, EUR
+                JsonNode currentPrice = root.path("market_data").path("current_price");
+                if (currentPrice.isMissingNode()) {
+                    System.err.println("market_data.current_price not found");
+                    return false;
+                }
+
+                boolean hasUsd = currentPrice.has("usd");
+                boolean hasGbp = currentPrice.has("gbp");
+                boolean hasEur = currentPrice.has("eur");
+
+                if (!hasUsd || !hasGbp || !hasEur) {
+                    System.err.println("Missing one or more currencies in current_price");
+                    if (!hasUsd) System.err.println("   Missing USD");
+                    if (!hasGbp) System.err.println("   Missing GBP");
+                    if (!hasEur) System.err.println("   Missing EUR");
+                    return false;
+                }
+                System.out.println("3 BPIs (USD, GBP, EUR) present in current_price");
+
+                // 2a. Market cap
+                JsonNode marketCapUsd = root.path("market_data").path("market_cap").path("usd");
+                if (marketCapUsd.isMissingNode() || marketCapUsd.isNull()) {
+                    System.err.println("market_data.market_cap.usd not found");
+                    return false;
+                }
+                System.out.println("Market cap (USD): " + marketCapUsd.asDouble());
+
+                // 2b. Total volume
+                JsonNode totalVolumeUsd = root.path("market_data").path("total_volume").path("usd");
+                if (totalVolumeUsd.isMissingNode() || totalVolumeUsd.isNull()) {
+                    System.err.println("market_data.total_volume.usd not found");
+                    return false;
+                }
+                System.out.println("Total volume (USD): " + totalVolumeUsd.asDouble());
+
+                // 2c. Price change percentage over 24h
+                JsonNode priceChange24h = root.path("market_data").path("price_change_percentage_24h");
+                if (priceChange24h.isMissingNode() || priceChange24h.isNull()) {
+                    System.err.println("price_change_percentage_24h not found");
+                    return false;
+                }
+                System.out.println("Price change (24h): " + priceChange24h.asDouble() + "%");
+
+                // 3. Homepage URL not empty
+                JsonNode homepageArray = root.path("links").path("homepage");
+                if (homepageArray.isMissingNode() || !homepageArray.isArray() || homepageArray.isEmpty()) {
+                    System.err.println("links.homepage is missing, not an array, or empty");
+                    return false;
+                }
+
+                String homepageUrl = homepageArray.get(0).asText();
+                if (homepageUrl == null || homepageUrl.trim().isEmpty()) {
+                    System.err.println("Homepage URL is empty");
+                    return false;
+                }
+                System.out.println("Homepage URL: " + homepageUrl);
+
+                System.out.println("\n All validations passed!");
+                return true;
+
+            } catch (Exception e) {
+                System.err.println("Request or parsing failed: " + e.getMessage());
+                e.printStackTrace();
+                return false;
+            }
+        }
+    }
+
